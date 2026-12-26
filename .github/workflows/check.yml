@@ -1,0 +1,42 @@
+name: 새 화 확인
+on:
+  schedule:
+    - cron: '8,38 * * * *'
+  workflow_dispatch:
+  issues:
+    types: [opened]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: check
+jobs:
+  check:
+    if: github.event_name != 'issues' || (github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, '알림 등록'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock --ignore-scripts web-push@3.6.7
+      - run: node check.mjs
+        env:
+          PUSH_KEY: ${{ secrets.PUSH_KEY }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+      - name: 저장
+        run: |
+          git add videos.json subs.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "업데이트"
+          git pull --rebase
+          git push
+      - name: 등록 끝
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.issue.number }}
+        run: gh issue close "$N" --repo "$GITHUB_REPOSITORY" --comment "등록됐어요. 휴대폰에 시험 알림을 보냈어요."
